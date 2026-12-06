@@ -6,13 +6,19 @@
 // Each sample is pushed into a 5 s ring buffer; every 2.5 s the window is
 // copied out and summarised (placeholder for the seizure classifier).
 //
+// Alerts (RGB LED + BLE notifications) live in alert.cpp / ble_alert.cpp; the
+// detector reports with alertRaise(type, confidence).
+//
 // Serial commands (115200 baud):  's' toggle raw CSV streaming (for logging
-// training data),  'w' print one window summary now.
+// training data),  'w' print one window summary now,  '1'..'6' simulate a
+// detection of that seizure type,  'c' cancel alert,  'x' end alert,  'h' help.
 #include <Arduino.h>
 #include <math.h>
 #include "config.h"
 #include "imu.h"
 #include "window.h"
+#include "alert.h"
+#include "ble_alert.h"
 
 static SoftwareTimer sampleTimer;
 static SemaphoreHandle_t sampleSem;
@@ -48,19 +54,49 @@ static void summariseWindow() {
   const float n = WINDOW_SAMPLES;
   float meanA = sumA / n, stdA = sqrtf(fmaxf(sumA2 / n - meanA * meanA, 0));
   float meanG = sumG / n, stdG = sqrtf(fmaxf(sumG2 / n - meanG * meanG, 0));
+  // TODO(detector): the classifier goes here. When it fires, call e.g.
+  //   alertRaise(SEIZURE_TONIC_CLONIC, confidencePercent);
+  // on every window the pattern persists (and optionally alertClear() when it stops).
   Serial.printf("WIN n=%lu |a| mean=%.3fg std=%.3fg p2p=%.3fg  |g| mean=%.1fdps std=%.1fdps  err=%lu missed=%lu\n",
                 sampleCount, meanA, stdA, maxA - minA, meanG, stdG, readErrors, missedTicks);
 }
 
-void setup() {
-  pinMode(LED_RED, OUTPUT);   digitalWrite(LED_RED, LED_OFF);
-  pinMode(LED_GREEN, OUTPUT); digitalWrite(LED_GREEN, LED_OFF);
-  pinMode(LED_BLUE, OUTPUT);  digitalWrite(LED_BLUE, LED_OFF);
+static void printHelp() {
+  Serial.println("Commands: s=CSV stream  w=window summary  c=cancel alert  x=end alert");
+  Serial.println("  simulate detection: 1=tonic-clonic(red) 2=tonic(magenta) 3=clonic(yellow)");
+  Serial.println("                      4=myoclonic(cyan) 5=atonic(blue) 6=focal-motor(white)");
+}
 
+static void handleSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == 's') {
+      streamCsv = !streamCsv;
+      if (streamCsv) Serial.println("t_ms,ax,ay,az,gx,gy,gz");
+    } else if (c == 'w') {
+      summariseWindow();
+    } else if (c >= '1' && c <= '6') {
+      Serial.printf("TEST: simulated %s detection\n", seizureTypeName((SeizureType)(c - '0')));
+      alertRaise((SeizureType)(c - '0'), 90);
+    } else if (c == 'c') {
+      alertCancel();
+    } else if (c == 'x') {
+      alertClear();
+    } else if (c == 'h' || c == '?') {
+      printHelp();
+    }
+  }
+}
+
+void setup() {
   Serial.begin(115200);
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);   // don't hang when on battery
-  Serial.println("SynapSense: IMU acquisition");
+  Serial.println("SynapSense: IMU acquisition + alerts");
+
+  alertBegin();      // RGB LED pins, LED pattern timer, cancel button
+  bleAlertBegin();   // alert GATT service + advertising
+  printHelp();
 
   if (!imuBegin()) {
     Serial.println("ERROR: IMU not found (is this the Sense board?)");
@@ -80,6 +116,9 @@ void loop() {
   // Sleep until the timer says it's time for the next sample.
   if (xSemaphoreTake(sampleSem, portMAX_DELAY) != pdTRUE) return;
 
+  alertPoll();          // alert timing, cancel button, BLE commands/backlog
+  handleSerial();
+
   ImuSample s;
   if (!imuRead(s)) { readErrors++; return; }
   sampleCount++;
@@ -90,16 +129,6 @@ void loop() {
 
   if (window.push(s)) {
     if (!streamCsv) summariseWindow();
-    blink(LED_GREEN, 2);   // heartbeat: one short flash per analysed window
-  }
-
-  while (Serial.available()) {
-    char c = Serial.read();
-    if (c == 's') {
-      streamCsv = !streamCsv;
-      if (streamCsv) Serial.println("t_ms,ax,ay,az,gx,gy,gz");
-    } else if (c == 'w') {
-      summariseWindow();
-    }
+    alertHeartbeat();   // short green flash per analysed window (skipped during alerts)
   }
 }
