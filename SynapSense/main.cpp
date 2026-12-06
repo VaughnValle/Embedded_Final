@@ -62,7 +62,29 @@ float savedGyroX[WINDOW_SIZE];
 float savedGyroY[WINDOW_SIZE];
 float savedGyroZ[WINDOW_SIZE];
 
-//LED/BLE IMPLEMENTATION PLACEHOLDER
+//LED
+unsigned long lastBlinkTime = 0;
+bool redState = false;
+
+void updateLED() {
+    if (detectionState == STATE_SEIZURE) {
+        digitalWrite(LED_GREEN, HIGH);
+
+        if (millis() - lastBlinkTime >= 250) {
+            lastBlinkTime = millis();
+            redState = !redState;
+            digitalWrite(LED_RED, !redState);
+        }
+    }
+    else {
+        digitalWrite(LED_RED, HIGH);
+        digitalWrite(LED_GREEN, LOW);
+        redState = false;
+    }
+}
+
+//BLE IMPLEMENTATION PLACEHOLDER
+
 //These get called by the detector. Fill them in with LED and BLE code.
 void onWarning() {
     Serial.println("WARNING: possible seizure");
@@ -285,6 +307,15 @@ void classifyWindow() {
 
 
 void setup() {
+    //LEDs
+    pinMode(LED_RED, OUTPUT);
+    pinMode(LED_GREEN, OUTPUT);
+    pinMode(LED_BLUE, OUTPUT);
+
+    digitalWrite(LED_RED, HIGH);
+    digitalWrite(LED_GREEN, LOW); //LOW is ON
+    digitalWrite(LED_BLUE, HIGH);
+
     Serial.begin(115200);
     delay(3000);                          //time to open the Serial Monitor
 
@@ -296,6 +327,7 @@ void setup() {
 }
 
 void loop() {
+    updateLED();
     //Wait until it is time for the next sample
     if (millis() - lastSampleTime < SAMPLE_PERIOD_MS) {
         delay(1);
