@@ -83,9 +83,7 @@ void updateLED() {
     }
 }
 
-//BLE IMPLEMENTATION PLACEHOLDER
 
-//These get called by the detector. Fill them in with LED and BLE code.
 void onWarning() {
     Serial.println("WARNING: possible seizure");
 }
