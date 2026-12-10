@@ -99,10 +99,12 @@ void handleCommand() {
 }
 
 void onConnect(uint16_t) {
+  digitalWrite(LED_BLUE, HIGH);             // blue LED off when connected
   Serial.println("BLE: phone connected (subscribe to FFF1/FFF3 to get alerts)");
 }
 
 void onDisconnect(uint16_t, uint8_t reason) {
+  digitalWrite(LED_BLUE, LOW);              // blue LED on when disconnected
   Serial.printf("BLE: disconnected, reason 0x%02X\n", reason);
 }
 
@@ -154,6 +156,8 @@ void bleAlertBegin() {
   Bluefruit.Advertising.setInterval(32, 1600);   // units of 0.625 ms
   Bluefruit.Advertising.setFastTimeout(30);
   Bluefruit.Advertising.start(0);
+
+  digitalWrite(LED_BLUE, LOW);              // blue LED on while waiting for connection
 
   Serial.printf("BLE: advertising as %s (service FFF0)\n", BLE_DEVICE_NAME);
 }
