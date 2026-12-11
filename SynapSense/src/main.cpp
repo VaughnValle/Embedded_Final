@@ -1,6 +1,6 @@
 //Blue LED ON eaiting for a bluetooth connection
 //Green LED ON while monitoring
-//Red LED blinks when seizure motion is detected
+//Yellow LED blinks on a warning, Red LED blinks when seizure motion is detected
 
 #include <Arduino.h>
 #include "LSM6DS3.h"
