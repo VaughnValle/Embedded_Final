@@ -71,13 +71,16 @@ unsigned long lastBlinkTime = 0;
 bool redState = false;
 
 void updateLED() {
-    if (detectionState == STATE_WARNING || detectionState == STATE_SEIZURE) {
-        digitalWrite(LED_GREEN, HIGH);
-
+       if (detectionState == STATE_WARNING || detectionState == STATE_SEIZURE) {
         if (millis() - lastBlinkTime >= 250) {
             lastBlinkTime = millis();
             redState = !redState;
-            digitalWrite(LED_RED, !redState);
+        }
+        digitalWrite(LED_RED, !redState);            //LOW is ON
+        if (detectionState == STATE_WARNING) {
+            digitalWrite(LED_GREEN, !redState);      //red + green together = yellow
+        } else {
+            digitalWrite(LED_GREEN, HIGH);           //green off, red only
         }
     }
     else {
