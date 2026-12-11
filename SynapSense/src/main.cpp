@@ -1,5 +1,5 @@
 //Blue LED ON eaiting for a bluetooth connection
-//Green LED ON after connecting successfully
+//Green LED ON while monitoring
 //Red LED blinks when seizure motion is detected
 
 #include <Arduino.h>
@@ -71,7 +71,7 @@ unsigned long lastBlinkTime = 0;
 bool redState = false;
 
 void updateLED() {
-    if (detectionState == STATE_SEIZURE) {
+    if (detectionState == STATE_WARNING || detectionState == STATE_SEIZURE) {
         digitalWrite(LED_GREEN, HIGH);
 
         if (millis() - lastBlinkTime >= 250) {
@@ -92,7 +92,7 @@ void detectorEvent(AlertStatus status, int confidence);
 
 void onWarning() {
     Serial.println("WARNING: possible seizure");
-    detectorEvent(ALERT_SUSPECTED, 0);
+    detectorEvent(ALERT_SUSPECTED, seizureConfidence);
 }
 
 void onWarningCleared() {
@@ -285,6 +285,7 @@ void classifyWindow() {
     //State changes
     if (detectionState == STATE_NORMAL && shakingWindowCount >= WARNING_WINDOWS) {
         detectionState = STATE_WARNING;
+        seizureConfidence = (int)(100 * (1 - rhythmSum / rhythmWindows));
         onWarning();
     } else if (detectionState == STATE_WARNING && shakingWindowCount >= CONFIRM_WINDOWS) {
         detectionState = STATE_SEIZURE;
@@ -317,6 +318,9 @@ void classifyWindow() {
 
 
 void setup() {
+    Serial.begin(115200);
+    delay(3000);                          //time to open the Serial Monitor
+    
     //LEDs
     pinMode(LED_RED, OUTPUT);
     pinMode(LED_GREEN, OUTPUT);
@@ -329,8 +333,7 @@ void setup() {
     //BLE
     bleAlertBegin();
 
-    Serial.begin(115200);
-    delay(3000);                          //time to open the Serial Monitor
+    
 
     if (myIMU.begin() != 0) {
         Serial.println("Device error");
